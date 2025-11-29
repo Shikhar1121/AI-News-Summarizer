@@ -12,8 +12,8 @@ class Config:
     def get_usecase_options(self):
         return self.config["DEFAULT"].get("USECASE_OPTIONS").split(", ")
 
-    def get_groq_model_options(self):
-        return self.config["DEFAULT"].get("GROQ_MODEL_OPTIONS").split(", ")
+    def get_openai_model_options(self):
+        return self.config["DEFAULT"].get("OPEN_AI_MODEL_OPTIONS").split(", ")
     
     def get_page_title(self):
         return self.config["DEFAULT"].get("PAGE_TITLE")
