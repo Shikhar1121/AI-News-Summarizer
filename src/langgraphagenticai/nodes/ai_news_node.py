@@ -1,86 +1,103 @@
 from tavily import TavilyClient
 from langchain_core.prompts import ChatPromptTemplate
-
+import os
+from dotenv import load_dotenv
+import json
 
 class AINewsNode:
     def __init__(self, llm):
-        self.tavily = TavilyClient()
+        """
+        Initialize the AINewsNode with API keys from .env
+        """
+        load_dotenv()
+        tavily_api_key = os.getenv("TAVILY_API_KEY")
+        if not tavily_api_key:
+            raise ValueError("TAVILY_API_KEY not found in .env file")
+        
+        self.tavily = TavilyClient(api_key=tavily_api_key)
         self.llm = llm
         self.state = {}
+        
+        # Create AINews folder if it doesn't exist
+        self.news_folder = "./AINews"
+        if not os.path.exists(self.news_folder):
+            os.makedirs(self.news_folder)
+            print(f"Created folder: {self.news_folder}")
 
+    def fetch_news(self, state: dict) -> dict:
+        """
+        Fetch news based on filters.
+        """
+        # Parse JSON string back to dict
+        filters_str = state['messages'][0].content
+        filters = json.loads(filters_str)
+        
+        country = filters['country']
+        topic = filters['topic']
+        frequency = filters['timeframe'].lower()
+        
+        self.state['filters'] = filters
+        
+        time_range_map = {'daily': 'd', 'weekly': 'w', 'monthly': 'm'}
+        days_map = {'daily': 1, 'weekly': 7, 'monthly': 30}
 
-    def fetch_ai_news(self, state : dict)-> dict:
-        """
-        Fetches the latest AI news based on the specified time frame.
-        Args:
-            state (dict): The current state containing the timeframe information.
-        Returns:
-            dict: Updated state with fetched news articles.
-        """
-        frequency = state['messages'][0].content.lower()
-        self.state['frequency'] = frequency
-        time_range_map = {'daily': 'd', 'weekly': 'w', 'monthly': 'm', 'yearly': 'y'}
-        days_map  = {'daily': 1, 'weekly': 7, 'monthly': 30, 'yearly': 365}
+        # Build search query based on filters
+        query = f"{topic} news in {country}"
 
         response = self.tavily.search(
-            query="Top artificial intelligence(AI) news in the world and India",
+            query=query,
             topic="news",
-            time_range=time_range_map.get(frequency),
+            time_range=time_range_map[frequency],
             include_answer="advanced",
             max_results=20,
-            days=days_map[frequency]
+            days=days_map[frequency],
         )
 
-
-        state['news_articles'] = response.get('results', [])
-        self.state['news_articles'] = state['news_articles']
+        state['news_data'] = response.get('results', [])
+        self.state['news_data'] = state['news_data']
         return state
     
-
     def summarize_news(self, state: dict) -> dict:
         """
-        Summarizes the fetched news articles using the provided LLM.
-        Args:
-            state (dict): The current state containing news articles.
-        Returns:
-            dict: Updated state with summarized news.
+        Summarize the fetched news using an LLM.
         """
-        news_articles = self.state.get('news_articles', [])
-        summaries = []
+        news_items = self.state['news_data']
+        filters = self.state['filters']
 
         prompt_template = ChatPromptTemplate.from_messages([
-            ("system" , """Summarize the provided news articles into clean Markdown. 
-            For each article, follow these rules strictly:
-
-            - Convert the article's published date to **YYYY-MM-DD** in **IST timezone**.
-            - Sort all articles by date (latest first).
-            - Write a **concise 1 to 2 sentences factual summary**. No opinions. No extra info.
-            - Include the source URL as a Markdown link.
-            - Do NOT hallucinate missing details. If data is missing, state “Insufficient data”.
-
-            Format for each article:
-            ### {DATE}
-            - {SUMMARY} ([Source]({URL}"""),
-            ("user", "Articles:\n{article}")
-            ])
+            ("system", f"""Summarize {filters['topic']} news articles from {filters['country']} into markdown format. 
+            For each item include:
+            - Date in **YYYY-MM-DD** format in IST timezone
+            - Concise sentences summary from latest news
+            - Sort news by date wise (latest first)
+            - Source URL as link
+            Use format:
+            ### [Date]
+            - [Summary](URL)"""),
+            ("user", "Articles:\n{articles}")
+        ])
 
         articles_str = "\n\n".join([
-            f"Content : {item.get('content', '')}\nURL : {item.get('url', '')}\nPublished At : {item.get('published_at', '')}" 
-                for item in news_articles
-             ])
-        
-        response = self.llm.invoke(prompt_template.format_messages(article=articles_str))
-        state['summarized_news'] = response.content
-        self.state['summarized_news'] = state['summarized_news']
+            f"Content: {item.get('content', '')}\nURL: {item.get('url', '')}\nDate: {item.get('published_date', '')}"
+            for item in news_items
+        ])
+
+        response = self.llm.invoke(prompt_template.format(articles=articles_str))
+        state['summary'] = response.content
+        self.state['summary'] = state['summary']
         return self.state
     
-
-    def save_news(self, state):
-        frequency = self.state['frequency']
-        summary = self.state['summarized_news']
-        filename = f"./AINews/{frequency}_summary.md"
-        with open(filename, "w", encoding="utf-8") as file:
-            file.write(f"# {frequency.capitalize()} AI News Summary\n\n")
-            file.write(summary)
+    def save_result(self, state):
+        filters = self.state['filters']
+        summary = self.state['summary']
+        
+        # Create filename with filters
+        filename = os.path.join(self.news_folder, f"{filters['country']}_{filters['topic']}_{filters['timeframe']}_summary.md")
+        
+        with open(filename, 'w', encoding='utf-8') as f:
+            f.write(f"# {filters['topic']} News - {filters['country']} ({filters['timeframe'].capitalize()})\n\n")
+            f.write(summary)
+        
         self.state['filename'] = filename
+        print(f"News saved to: {filename}")
         return self.state

@@ -1,23 +1,24 @@
 import os
-import streamlit as st
 from langchain_openai import ChatOpenAI
 from dotenv import load_dotenv
+from src.langgraphagenticai.ui.uiconfigfile import Config
 
 class OpenAILLM:
-    def __init__(self,user_contols_input):
-        self.user_controls_input=user_contols_input
-        
+    def __init__(self):
+        load_dotenv()
+        self.config = Config()
 
     def get_llm_model(self):
-        load_dotenv()
         try:
-            open_ai_api_key=os.environ["OPENAI_API_KEY"]=os.getenv("OPENAI_API_KEY")
-            selected_openai_model= "gpt-5.1-2025-11-13"
-            if open_ai_api_key=='' and os.environ["OPENAI_API_KEY"] =='':
-                st.error("Please Enter the Open AI API KEY")
+            openai_api_key = os.getenv("OPENAI_API_KEY")
+            # Get model from config file
+            selected_openai_model = self.config.get_openai_model()
+            
+            if not openai_api_key:
+                raise ValueError("OPENAI_API_KEY not found in .env file")
 
-            llm=ChatOpenAI(api_key=open_ai_api_key,model=selected_openai_model)
+            llm = ChatOpenAI(api_key=openai_api_key, model=selected_openai_model)
 
         except Exception as e:
-            raise ValueError(f"Error Ocuured With Exception : {e}")
+            raise ValueError(f"Error occurred: {e}")
         return llm
