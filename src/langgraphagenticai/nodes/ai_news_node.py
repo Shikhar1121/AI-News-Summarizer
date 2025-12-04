@@ -3,6 +3,7 @@ from langchain_core.prompts import ChatPromptTemplate
 import os
 from dotenv import load_dotenv
 import json
+import streamlit as st
 
 class AINewsNode:
     def __init__(self, llm):
@@ -10,7 +11,7 @@ class AINewsNode:
         Initialize the AINewsNode with API keys from .env
         """
         load_dotenv()
-        tavily_api_key = os.getenv("TAVILY_API_KEY")
+        tavily_api_key = st.secrets["TAVILY_API_KEY"] if "TAVILY_API_KEY" in st.secrets else os.getenv("TAVILY_API_KEY")
         if not tavily_api_key:
             raise ValueError("TAVILY_API_KEY not found in .env file")
         

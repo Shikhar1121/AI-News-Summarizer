@@ -2,6 +2,7 @@ import os
 from langchain_openai import ChatOpenAI
 from dotenv import load_dotenv
 from src.langgraphagenticai.ui.uiconfigfile import Config
+import streamlit as st
 
 class OpenAILLM:
     def __init__(self):
@@ -10,7 +11,7 @@ class OpenAILLM:
 
     def get_llm_model(self):
         try:
-            openai_api_key = os.getenv("OPENAI_API_KEY")
+            openai_api_key = st.secrets["OPENAI_API_KEY"] if "OPENAI_API_KEY" in st.secrets else os.getenv("OPENAI_API_KEY")
             # Get model from config file
             selected_openai_model = self.config.get_openai_model()
             
